@@ -26,7 +26,7 @@ tokens.clear();
 
 tokens.clear();
     tokens.clear();
-    input = "let x = -12310 + 20 ;";
+    input = "let x = -12310 + 20 * 124 - 124 ;";
 
     tokens = lexer::tokenize(input);
 
