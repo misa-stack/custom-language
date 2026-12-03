@@ -312,3 +312,30 @@ pub fn parse(tokens: &[Token]) -> Result<(), String> {
 
     Err("Expected end of input".to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::tokenize;
+
+    fn parse_source(source: &str) -> Result<(), String> {
+        parse(&tokenize(source))
+    }
+
+    #[test]
+    fn rejects_missing_operand() {
+        assert!(parse_source("let x = 10 + ;").is_err());
+    }
+    #[test]
+    fn accept_declaration() {
+        assert!(parse_source("let x = 10 + 20 ;").is_ok()); 
+    }
+    #[test]
+    fn accept_function() {
+        assert!(parse_source("fn f ( ) { return 1 ; }").is_ok());
+    }
+    #[test]
+    fn rejects_return_outside_function() {
+        assert!(parse_source("return ;").is_err());
+    }
+}

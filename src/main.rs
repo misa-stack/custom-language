@@ -1,8 +1,9 @@
+mod ast;
 mod lexer;
 mod parser;
 
 fn main() {
-    let mut input = "";
+    let mut input = "nvm bracho + 124 ;";
 
     let mut tokens = lexer::tokenize(input);
 
