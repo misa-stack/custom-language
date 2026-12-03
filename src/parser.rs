@@ -1,3 +1,4 @@
+use crate::ast::{Expr, Operator, Statement};
 use crate::lexer::Token;
 
 
@@ -36,10 +37,10 @@ fn expect(
 fn expect_identifier(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
-    if matches!(tokens.get(*position), Some(Token::Identifier(_))) {
+) -> Result<String, String> {
+    if let Some(Token::Identifier(name)) = tokens.get(*position) {
         *position += 1;
-        Ok(())
+        Ok(name.clone())
     } else {
         Err("Expected identifier".to_string())
     }
@@ -52,59 +53,79 @@ fn expect_identifier(
 fn parse_value(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
+) -> Result<Expr, String> {
     match tokens.get(*position) {
-        Some(Token::Number(_)) => {
+        Some(Token::Number(number)) => {
             *position += 1;
+            Ok(Expr::Number(*number))
         }
 
         Some(Token::Identifier(_)) => {
-            *position += 1;
+            let name = expect_identifier(tokens, position)?;
 
             // Identifier followed by parentheses = function call
             if matches!(tokens.get(*position), Some(Token::LeftParen)) {
-                parse_arguments(tokens, position)?;
+                let arguments = parse_arguments(tokens, position)?;
+                Ok(Expr::Call { name, arguments })
+            } else {
+                Ok(Expr::Identifier(name))
             }
         }
 
         Some(Token::LeftParen) => {
             *position += 1;
 
-            parse_expression(tokens, position)?;
-
+            let expr = parse_expression(tokens, position)?;
             expect(tokens, position, Token::RightParen)?;
+            Ok(expr)
         }
 
-        _ => {
-            return Err("Expected expression value".to_string());
-        }
+        _ => Err("Expected expression value".to_string()),
     }
+}
 
-    Ok(())
+fn peek_operator(token: Option<&Token>) -> Option<Operator> {
+    match token {
+        Some(Token::Plus) => Some(Operator::Add),
+        Some(Token::Minus) => Some(Operator::Subtract),
+        Some(Token::Star) => Some(Operator::Multiply),
+        Some(Token::Slash) => Some(Operator::Divide),
+        Some(Token::Percent) => Some(Operator::Modulo),
+        _ => None,
+    }
 }
 
 fn parse_expression(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
-    parse_value(tokens, position)?;
+) -> Result<Expr, String> {
+    parse_binary(tokens, position, 0)
+}
 
-    while matches!(
-        tokens.get(*position),
-        Some(
-            Token::Plus
-                | Token::Minus
-                | Token::Star
-                | Token::Slash
-                | Token::Percent
-        )
-    ) {
+fn parse_binary(
+    tokens: &[Token],
+    position: &mut usize,
+    min_priority: u8,
+) -> Result<Expr, String> {
+    let mut left = parse_value(tokens, position)?;
+
+    while let Some(operator) = peek_operator(tokens.get(*position)) {
+        let priority = operator.priority();
+        if priority < min_priority {
+            break;
+        }
         *position += 1;
 
-        parse_value(tokens, position)?;
+        // Same-priority operators belong to this loop, so they group left to right.
+        let right = parse_binary(tokens, position, priority + 1)?;
+        left = Expr::Binary {
+            left: Box::new(left),
+            operator,
+            right: Box::new(right),
+        };
     }
 
-    Ok(())
+    Ok(left)
 }
 
 
@@ -114,18 +135,14 @@ fn parse_expression(
 fn parse_let(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
+) -> Result<Statement, String> {
     expect(tokens, position, Token::Let)?;
-
-    expect_identifier(tokens, position)?;
-
+    let name = expect_identifier(tokens, position)?;
     expect(tokens, position, Token::Equal)?;
-
-    parse_expression(tokens, position)?;
-
+    let value = parse_expression(tokens, position)?;
     expect(tokens, position, Token::Semicolon)?;
 
-    Ok(())
+    Ok(Statement::Let { name, value })
 }
 
 
@@ -135,12 +152,13 @@ fn parse_let(
 fn parse_arguments(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
+) -> Result<Vec<Expr>, String> {
     expect(tokens, position, Token::LeftParen)?;
+    let mut arguments = Vec::new();
 
     if !consume(tokens, position, Token::RightParen) {
         loop {
-            parse_expression(tokens, position)?;
+            arguments.push(parse_expression(tokens, position)?);
 
             if !consume(tokens, position, Token::Comma) {
                 break;
@@ -150,7 +168,7 @@ fn parse_arguments(
         expect(tokens, position, Token::RightParen)?;
     }
 
-    Ok(())
+    Ok(arguments)
 }
 
 
@@ -160,17 +178,15 @@ fn parse_arguments(
 fn parse_fn(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
+) -> Result<Statement, String> {
     expect(tokens, position, Token::Fn)?;
-
-    expect_identifier(tokens, position)?;
-
+    let name = expect_identifier(tokens, position)?;
     expect(tokens, position, Token::LeftParen)?;
 
-    // Function parameters
+    let mut parameters = Vec::new();
     if !consume(tokens, position, Token::RightParen) {
         loop {
-            expect_identifier(tokens, position)?;
+            parameters.push(expect_identifier(tokens, position)?);
 
             if !consume(tokens, position, Token::Comma) {
                 break;
@@ -182,16 +198,20 @@ fn parse_fn(
 
     expect(tokens, position, Token::LeftBrace)?;
 
-    // Function body
+    let mut body = Vec::new();
     while !consume(tokens, position, Token::RightBrace) {
         if matches!(tokens.get(*position), Some(Token::Eof) | None) {
             return Err("Expected '}'".to_string());
         }
 
-        parse_statement(tokens, position, true)?;
+        body.push(parse_statement(tokens, position, true)?);
     }
 
-    Ok(())
+    Ok(Statement::Function {
+        name,
+        parameters,
+        body,
+    })
 }
 
 
@@ -201,19 +221,18 @@ fn parse_fn(
 fn parse_return(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
+) -> Result<Statement, String> {
     expect(tokens, position, Token::Return)?;
 
     // Allow return without a value
     if consume(tokens, position, Token::Semicolon) {
-        return Ok(());
+        return Ok(Statement::Return(None));
     }
 
-    parse_expression(tokens, position)?;
-
+    let value = parse_expression(tokens, position)?;
     expect(tokens, position, Token::Semicolon)?;
 
-    Ok(())
+    Ok(Statement::Return(Some(value)))
 }
 
 
@@ -223,28 +242,29 @@ fn parse_return(
 fn parse_identifier(
     tokens: &[Token],
     position: &mut usize,
-) -> Result<(), String> {
-    expect_identifier(tokens, position)?;
+) -> Result<Statement, String> {
+    let name = expect_identifier(tokens, position)?;
 
-    match tokens.get(*position) {
+    let statement = match tokens.get(*position) {
         Some(Token::Equal) => {
             *position += 1;
-
-            parse_expression(tokens, position)?;
+            let value = parse_expression(tokens, position)?;
+            Statement::Assign { name, value }
         }
 
         Some(Token::LeftParen) => {
-            parse_arguments(tokens, position)?;
+            let arguments = parse_arguments(tokens, position)?;
+            Statement::Call(Expr::Call { name, arguments })
         }
 
         _ => {
             return Err("Expected assignment or function call".to_string());
         }
-    }
+    };
 
     expect(tokens, position, Token::Semicolon)?;
 
-    Ok(())
+    Ok(statement)
 }
 
 
@@ -255,7 +275,7 @@ fn parse_statement(
     tokens: &[Token],
     position: &mut usize,
     inside_function: bool,
-) -> Result<(), String> {
+) -> Result<Statement, String> {
     match tokens.get(*position) {
         Some(Token::Let) => {
             parse_let(tokens, position)
@@ -295,19 +315,20 @@ fn parse_statement(
 // Main parser
 
 
-pub fn parse(tokens: &[Token]) -> Result<(), String> {
+pub fn parse(tokens: &[Token]) -> Result<Vec<Statement>, String> {
     let mut position = 0;
+    let mut statements = Vec::new();
 
     while position < tokens.len() {
         if consume(tokens, &mut position, Token::Eof) {
             if position == tokens.len() {
-                return Ok(());
+                return Ok(statements);
             }
 
             return Err("Unexpected tokens after EOF".to_string());
         }
 
-        parse_statement(tokens, &mut position, false)?;
+        statements.push(parse_statement(tokens, &mut position, false)?);
     }
 
     Err("Expected end of input".to_string())
@@ -318,8 +339,46 @@ mod tests {
     use super::*;
     use crate::lexer::tokenize;
 
-    fn parse_source(source: &str) -> Result<(), String> {
+    fn parse_source(source: &str) -> Result<Vec<Statement>, String> {
         parse(&tokenize(source))
+    }
+
+    fn binary(left: Expr, operator: Operator, right: Expr) -> Expr {
+        Expr::Binary {
+            left: Box::new(left),
+            operator,
+            right: Box::new(right),
+        }
+    }
+
+    #[test]
+    fn groups_operators_and_parentheses() {
+        use Expr::Number;
+        use Operator::{Add, Multiply, Subtract};
+
+        let cases = [
+            (
+                "10 + 20 * 3",
+                binary(Number(10), Add, binary(Number(20), Multiply, Number(3))),
+            ),
+            (
+                "( 10 + 20 ) * 3",
+                binary(binary(Number(10), Add, Number(20)), Multiply, Number(3)),
+            ),
+            (
+                "10 - 5 - 2",
+                binary(binary(Number(10), Subtract, Number(5)), Subtract, Number(2)),
+            ),
+        ];
+
+        for (input, value) in cases {
+            let result = parse_source(&format!("let x = {input} ;")).unwrap();
+            let expected = vec![Statement::Let {
+                name: String::from("x"),
+                value,
+            }];
+            assert_eq!(result, expected, "{input}");
+        }
     }
 
     #[test]
