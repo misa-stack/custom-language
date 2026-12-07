@@ -1,3 +1,4 @@
+mod semantic;
 mod ast;
 mod lexer;
 mod parser;
@@ -12,10 +13,17 @@ fn main() {
         let tokens = lexer::tokenize(input);
         println!("\nInput: {input}");
         println!("Tokens: {tokens:#?}");
-
-        match parser::parse(&tokens) {
-            Ok(statements) => println!("AST: {statements:#?}"),
-            Err(error) => println!("Syntax error: {error}"),
+match parser::parse(&tokens) {
+    Ok(statements) => {
+        match semantic::check_program(&statements) {
+            Ok(()) => println!("AST: {statements:#?}"),
+            Err(error) => println!("Semantic error: {error}"),
         }
     }
+Err(error) => println!("Syntax error: {error}"),
+}
+
+    }
+
+
 }
