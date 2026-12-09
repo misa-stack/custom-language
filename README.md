@@ -16,23 +16,25 @@ My goal is to explore compiler design while improving my understanding of Rust, 
 The language currently uses a minimal Rust-inspired syntax:
 
 ```rust
-fn add ( a , b ) {
-    return a + b ;
+fn add(a,b) {
+    return a+b;
 }
 
-fn main ( ) {
-    let x = 10 ;
-    let y = 20 ;
-    let result = add ( x , y ) ;
+fn main() {
+    let x=10;
+    let y=-20;
+    let result=add(x,y);
 
-    result = result * 2 ;
-    print ( result ) ;
+    result=result*2;
+    print(result);
 }
 ```
 
-This example illustrates syntax supported by the parser, not a program that can be compiled and executed yet. Function names, variables and calls are not semantically checked at this stage.
+This example illustrates syntax supported by the compiler front end. It can be tokenized, parsed into an AST and checked semantically, but code generation and execution are not implemented yet.
 
-For now, whitespace between tokens is mandatory. This is an intentional simplification of the lexer so I can focus on the other parts of the compiler.
+Whitespace is optional wherever token boundaries are unambiguous: `let x=10+20;` and `let x = 10 + 20 ;` produce the same tokens. Keywords and identifiers still need to be distinguishable (`letx` is an identifier, not a declaration).
+
+Unary negation supports numbers, variables and expressions, including `-5`, `-x`, `-(5+3)` and `10*-5`. The lexer emits a minus token; the parser distinguishes unary negation from binary subtraction.
 
 ## Compiler architecture
 
@@ -47,26 +49,36 @@ flowchart TD
     G --> H[Native executable]
 ```
 
+The lexer, parser, AST and semantic analysis are implemented. The remaining stages in the diagram are planned.
+
 The initial backend will translate mylang into Rust source code and use `rustc` to produce native executables. In the future, I may explore direct assembly generation or another lower-level backend.
 
 ## Current progress
 
 - [x] Lexer and token classification
+- [x] Whitespace-independent tokenization using a peekable iterator
 - [x] Syntax validation
 - [x] Variable declarations and assignments
 - [x] Arithmetic expressions and parentheses
 - [x] Function declarations, parameters and calls
 - [x] Return statements
-- [ ] Abstract syntax tree (AST)
-- [ ] Operator precedence and associativity in the AST
-- [ ] Semantic analysis and variable scopes
+- [x] Abstract syntax tree (AST)
+- [x] Operator precedence and left associativity (precedence climbing)
+- [x] Unary negation
+- [x] Semantic analysis and isolated function scopes
+- [x] Variable declaration and assignment validation
+- [x] Function signature collection, forward calls and recursion
+- [x] Function existence, argument count and duplicate declaration checks
+- [x] Return value and void call validation
+- [ ] Structured lexer errors (replace panics with `Result`)
+- [ ] Source locations for diagnostics
 - [ ] Static type system
 - [ ] Rust code generation
 - [ ] Native executable generation
 - [ ] Conditions and loops
 - [ ] Standard library and compiler optimizations
 
-Completed language features currently refer to syntax recognition only, not runtime behaviour.
+Completed features refer to front-end processing (tokenization, parsing and semantic validation), not runtime behavior. The next priority is improving lexer error handling and source diagnostics.
 
 ## Project structure
 
@@ -74,9 +86,11 @@ Completed language features currently refer to syntax recognition only, not runt
 mylang/
 ├── Cargo.toml
 └── src/
-    ├── main.rs      # Entry point and development tests
+    ├── main.rs      # Entry point and compiler front-end demonstration
     ├── lexer.rs     # Converts source code into tokens
-    └── parser.rs    # Validates token structure
+    ├── parser.rs    # Builds the AST from tokens
+    ├── ast.rs       # Expressions, statements and operators
+    └── semantic.rs  # Checks scopes, declarations and function calls
 ```
 
 ## Getting started
@@ -93,7 +107,15 @@ To check whether the Rust project compiles:
 cargo check
 ```
 
-The project currently demonstrates tokenization and syntax validation. A command-line interface for compiling mylang source files is planned.
+To run the unit tests:
+
+```bash
+cargo test
+```
+
+The current suite contains 17 unit tests covering AST construction, parser behavior (including unary negation and operator precedence), and semantic validation. The latest reported local run passed all 17 tests.
+
+The project currently demonstrates tokenization, AST construction and semantic analysis. A command-line interface for compiling mylang source files is planned.
 
 ## Design philosophy
 
