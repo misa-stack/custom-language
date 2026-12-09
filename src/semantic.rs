@@ -23,7 +23,12 @@ pub fn check_program(statements: &[Statement]) -> Result<(), String> {
 
     // First pass: collect signatures so forward calls and recursion work.
     for statement in statements {
-        if let Statement::Function { name, parameters, body } = statement {
+        if let Statement::Function {
+            name,
+            parameters,
+            body,
+        } = statement
+        {
             if functions.contains_key(name) {
                 return Err(format!("Duplicate function {name}"));
             }
@@ -31,13 +36,15 @@ pub fn check_program(statements: &[Statement]) -> Result<(), String> {
             let mut seen = HashSet::new();
             for parameter in parameters {
                 if !seen.insert(parameter) {
-                    return Err(format!("Duplicate parameter {parameter} in function {name}"));
+                    return Err(format!(
+                        "Duplicate parameter {parameter} in function {name}"
+                    ));
                 }
             }
 
-            let returns_value = body.iter().any(|statement| {
-                matches!(statement, Statement::Return(Some(_)))
-            });
+            let returns_value = body
+                .iter()
+                .any(|statement| matches!(statement, Statement::Return(Some(_))));
 
             functions.insert(
                 name.clone(),
@@ -53,15 +60,14 @@ pub fn check_program(statements: &[Statement]) -> Result<(), String> {
     let mut ids = HashSet::new();
     for statement in statements {
         match statement {
-            Statement::Function { name, parameters, body } => {
+            Statement::Function {
+                name,
+                parameters,
+                body,
+            } => {
                 let mut local_ids = parameters.iter().cloned().collect();
                 for statement in body {
-                    check_statement(
-                        statement,
-                        &mut local_ids,
-                        &functions,
-                        Some(name.as_str()),
-                    )?;
+                    check_statement(statement, &mut local_ids, &functions, Some(name.as_str()))?;
                 }
             }
             _ => check_statement(statement, &mut ids, &functions, None)?,
@@ -93,8 +99,7 @@ fn check_statement(
             check_expr(expr, ids, functions, false)?;
         }
         Statement::Return(value) => {
-            let name = current_function
-                .ok_or_else(|| "Return outside function".to_string())?;
+            let name = current_function.ok_or_else(|| "Return outside function".to_string())?;
             let signature = functions
                 .get(name)
                 .ok_or_else(|| format!("Unknown function {name}"))?;
@@ -122,9 +127,8 @@ fn check_expr(
     value_required: bool,
 ) -> Result<(), String> {
     match expr {
-        Expr::Identifier(name) if !ids.contains(name) => {
-            Err(format!("Unknown variable {name}"))
-        }
+        Expr::Identifier(name) if !ids.contains(name) => Err(format!("Unknown variable {name}")),
+        Expr::Unary { operand, .. } => check_expr(operand, ids, functions, true),
         Expr::Number(_) | Expr::Identifier(_) => Ok(()),
         Expr::Binary { left, right, .. } => {
             check_expr(left, ids, functions, true)?;
@@ -198,7 +202,11 @@ mod tests {
             "let x = 1 ; fn f ( ) { return x ; }",
             "fn f ( ) { let y = x ; let x = 1 ; }",
         ] {
-            assert_eq!(check_source(source), Err("Unknown variable x".into()), "{source}");
+            assert_eq!(
+                check_source(source),
+                Err("Unknown variable x".into()),
+                "{source}"
+            );
         }
 
         assert_eq!(
@@ -214,20 +222,23 @@ mod tests {
             "fn f ( ) { x = 1 ; }",
             "fn f ( ) { let y = 1 ; y = x ; }",
         ] {
-            assert_eq!(check_source(source), Err("Unknown variable x".into()), "{source}");
+            assert_eq!(
+                check_source(source),
+                Err("Unknown variable x".into()),
+                "{source}"
+            );
         }
     }
 
     #[test]
     fn supports_forward_calls_and_recursion() {
         assert_eq!(
-            check_source("fn main ( ) { print ( add ( 1 , 2 ) ) ; } fn add ( a , b ) { return a + b ; }"),
+            check_source(
+                "fn main ( ) { print ( add ( 1 , 2 ) ) ; } fn add ( a , b ) { return a + b ; }"
+            ),
             Ok(())
         );
-        assert_eq!(
-            check_source("fn f ( x ) { return f ( x ) ; }"),
-            Ok(())
-        );
+        assert_eq!(check_source("fn f ( x ) { return f ( x ) ; }"), Ok(()));
     }
 
     #[test]
@@ -237,7 +248,11 @@ mod tests {
             "let x = missing ( ) ;",
             "fn f ( ) { return missing ( ) ; }",
         ] {
-            assert_eq!(check_source(source), Err("Unknown function missing".into()), "{source}");
+            assert_eq!(
+                check_source(source),
+                Err("Unknown function missing".into()),
+                "{source}"
+            );
         }
     }
 

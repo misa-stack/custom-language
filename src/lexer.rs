@@ -43,7 +43,6 @@ pub fn tokenize(input: &str) -> Vec<Token> {
     let mut chars = input.chars().peekable();
 
     while let Some(c) = chars.next() {
-
         // Whitespace
         if c.is_whitespace() {
             continue;
@@ -63,7 +62,6 @@ pub fn tokenize(input: &str) -> Vec<Token> {
 
             tokens.push(classify(&buffer));
         }
-
         // Numbers
         else if c.is_ascii_digit() {
             let mut buffer = String::from(c);
@@ -76,9 +74,8 @@ pub fn tokenize(input: &str) -> Vec<Token> {
                 }
             }
 
-          tokens.push(Token::Number(buffer.parse::<i64>().unwrap()));
+            tokens.push(Token::Number(buffer.parse::<i64>().unwrap()));
         }
-
         // Operators and delimiters
         else {
             match c {

@@ -15,6 +15,10 @@ impl Operator {
         }
     }
 }
+#[derive(Debug, PartialEq, Eq)]
+pub enum UnaryOperator {
+    Negate,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Expr {
@@ -24,6 +28,10 @@ pub enum Expr {
         left: Box<Expr>,
         operator: Operator,
         right: Box<Expr>,
+    },
+    Unary {
+        operator: UnaryOperator,
+        operand: Box<Expr>,
     },
     Call {
         name: String,
@@ -49,10 +57,6 @@ pub enum Statement {
     },
     Return(Option<Expr>),
 }
-
-
-
-
 
 #[cfg(test)]
 mod tests {
