@@ -166,7 +166,8 @@ mod tests {
     use crate::{lexer, parser};
 
     fn check_source(source: &str) -> Result<(), String> {
-        let statements = parser::parse(&lexer::tokenize(source)).unwrap();
+        let tokens = lexer::tokenize(source).expect("test source should tokenize");
+        let statements = parser::parse(&tokens).unwrap();
         check_program(&statements)
     }
 

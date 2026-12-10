@@ -10,7 +10,13 @@ fn main() {
         "let x = -12310 + 20 * 124-124 ;",
         "let x = 10 + 20 * 3 ; let y = ( 10 + 20 ) * 3 ;",
     ] {
-        let tokens = lexer::tokenize(input);
+        let tokens = match lexer::tokenize(input) {
+            Ok(tokens) => tokens,
+            Err(error) => {
+                eprintln!("Lexing error: {error:?}");
+                continue;
+            }
+        };
         println!("\nInput: {input}");
         println!("Tokens: {tokens:#?}");
         match parser::parse(&tokens) {

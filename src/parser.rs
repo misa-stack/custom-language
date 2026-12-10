@@ -293,7 +293,8 @@ mod tests {
     use crate::lexer::tokenize;
 
     fn parse_source(source: &str) -> Result<Vec<Statement>, String> {
-        parse(&tokenize(source))
+        let tokens = tokenize(source).expect("test source should tokenize");
+        parse(&tokens)
     }
 
     fn binary(left: Expr, operator: Operator, right: Expr) -> Expr {

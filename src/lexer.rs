@@ -1,4 +1,10 @@
 #[derive(Debug, PartialEq, Eq)]
+pub enum LexerError {
+    UnexpectedCharacter(char),
+    IntegerOverflow(String),
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub enum Token {
     Number(i64),
     Identifier(String),
@@ -38,7 +44,7 @@ fn classify(buffer: &str) -> Token {
         _ => Token::Identifier(buffer.to_string()),
     }
 }
-pub fn tokenize(input: &str) -> Vec<Token> {
+pub fn tokenize(input: &str) -> Result<Vec<Token>, LexerError> {
     let mut tokens: Vec<Token> = Vec::new();
     let mut chars = input.chars().peekable();
 
@@ -74,7 +80,10 @@ pub fn tokenize(input: &str) -> Vec<Token> {
                 }
             }
 
-            tokens.push(Token::Number(buffer.parse::<i64>().unwrap()));
+            let number = buffer
+                .parse::<i64>()
+                .map_err(|_| LexerError::IntegerOverflow(buffer))?;
+            tokens.push(Token::Number(number));
         }
         // Operators and delimiters
         else {
@@ -93,11 +102,55 @@ pub fn tokenize(input: &str) -> Vec<Token> {
                 ';' => tokens.push(Token::Semicolon),
                 ',' => tokens.push(Token::Comma),
 
-                _ => panic!("Unexpected character: {}", c),
+                _ => return Err(LexerError::UnexpectedCharacter(c)),
             }
         }
     }
 
     tokens.push(Token::Eof);
-    tokens
+    Ok(tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokenizes_without_spaces_around_symbols() {
+        assert_eq!(
+            tokenize("let x=10+20;"),
+            Ok(vec![
+                Token::Let,
+                Token::Identifier(String::from("x")),
+                Token::Equal,
+                Token::Number(10),
+                Token::Plus,
+                Token::Number(20),
+                Token::Semicolon,
+                Token::Eof,
+            ])
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_character() {
+        assert_eq!(
+            tokenize("let x=@;"),
+            Err(LexerError::UnexpectedCharacter('@'))
+        );
+    }
+
+    #[test]
+    fn rejects_integer_overflow() {
+        let overflow = "9223372036854775808";
+
+        assert_eq!(
+            tokenize("9223372036854775807"),
+            Ok(vec![Token::Number(i64::MAX), Token::Eof])
+        );
+        assert_eq!(
+            tokenize(overflow),
+            Err(LexerError::IntegerOverflow(String::from(overflow)))
+        );
+    }
 }
